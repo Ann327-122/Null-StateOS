@@ -6,7 +6,12 @@
 int NothingToSeeHere = 1;
 // Most important variable for this entire kernel; (Please) Do Not Remove! ^^^
 
-
+///////// c(  )> UNACCEPTABLEEEEEEEEEEEEEEEEEEEEEEEEEEEE!!!!!!!!!!!!!!!!!!!!!! c(  )> ///////// vvv
+/*
+* @Author: Ann
+* @Licence: MIT-Licence
+*/
+///////// c(  )> UNACCEPTABLEEEEEEEEEEEEEEEEEEEEEEEEEEEE!!!!!!!!!!!!!!!!!!!!!! c(  )> ///////// ^^^
 
 /// GLOBAL INTEGERS /// >
 int _fltused = 0x9875;
@@ -366,6 +371,34 @@ void DrawLayout() {
         SetCursorPosition(51, 7 + i);
         kprint_int(i + 1);
     }
+    
+    // Procedurally accurate CED Ruler mapping perfectly to 8-bit chunks (Row 23)
+    for (int c = 4; c <= 48; c++) { SetCursorAndColor(c, 23, 0x08); KernelPrintCharacter(' '); }
+    for (int bit = 1; bit <= 40; bit++) {
+        if (bit == 1 || bit % 5 == 0) {
+            int screenX = 4 + (((bit - 1) / 8) * 9) + ((bit - 1) % 8);
+            if (bit >= 10) {
+                SetCursorAndColor(screenX - 1, 23, 0x08);
+                KernelPrintCharacter((bit / 10) + '0');
+            }
+            SetCursorAndColor(screenX, 23, 0x08);
+            KernelPrintCharacter((bit % 10) + '0');
+        }
+    }
+    
+    // Procedurally accurate NAV Ruler mapping perfectly to 8-bit chunks (Row 23)
+    for (int c = 54; c <= 78; c++) { SetCursorAndColor(c, 23, 0x08); KernelPrintCharacter(' '); }
+    for (int bit = 1; bit <= 24; bit++) {
+        if (bit == 1 || bit % 5 == 0) {
+            int screenX = 54 + (((bit - 1) / 8) * 9) + ((bit - 1) % 8);
+            if (bit >= 10) {
+                SetCursorAndColor(screenX - 1, 23, 0x08);
+                KernelPrintCharacter((bit / 10) + '0');
+            }
+            SetCursorAndColor(screenX, 23, 0x08);
+            KernelPrintCharacter((bit % 10) + '0');
+        }
+    }
 }
 /// Ilysm / 2 = /// ^^^
 
@@ -406,6 +439,54 @@ void ScrollCed() {
         CedBaseLine++;
         RedrawCedLineNumbers();
         LeftY = 22;
+    }
+}
+
+void ScrollNav() {
+    if (RightY > 22) {
+        for (int r = 7; r < 22; r++) {
+            for (int c = 54; c <= 78; c++) {
+                int dst = (r * 80 + c) * 2;
+                int src = ((r + 1) * 80 + c) * 2;
+                VgaMemoryAddress[dst] = VgaMemoryAddress[src];
+                VgaMemoryAddress[dst + 1] = VgaMemoryAddress[src + 1];
+            }
+        }
+        for (int c = 54; c <= 78; c++) {
+            int idx = (22 * 80 + c) * 2;
+            VgaMemoryAddress[idx] = ' ';
+            VgaMemoryAddress[idx + 1] = 0x07;
+        }
+        RightY = 22;
+        if (NavCmdStartY > 7) NavCmdStartY--;
+    }
+}
+
+int IsValidCedPos(int tgtX, int tgtY) {
+    if (tgtX < 4 || tgtX > 48 || tgtY < 7 || tgtY > 22) return 0;
+    int maxR = 7, maxC = 3;
+    for (int r = 7; r <= 22; r++) {
+        for (int c = 4; c <= 48; c++) {
+            if (VgaMemoryAddress[(r * 80 + c) * 2] != ' ') {
+                if (r > maxR) { maxR = r; maxC = c; }
+                else if (r == maxR && c > maxC) { maxC = c; }
+            }
+        }
+    }
+    // Deny if past the next available line, or past the next typing bit boundary 
+    if (tgtY > maxR + 1) return 0;
+    if (tgtY == maxR + 1 && tgtX > 4) return 0;
+    if (tgtY == maxR && tgtX > maxC + 2) return 0; 
+    return 1;
+}
+
+void PrintNoInNav() {
+    if (RightX + 1 <= 78) {
+        VgaMemoryAddress[(RightY * 80 + RightX) * 2] = 'N';
+        VgaMemoryAddress[(RightY * 80 + RightX) * 2 + 1] = 0x0C; // Error Red
+        VgaMemoryAddress[(RightY * 80 + RightX + 1) * 2] = 'O';
+        VgaMemoryAddress[(RightY * 80 + RightX + 1) * 2 + 1] = 0x0C;
+        RightX += 2;
     }
 }
 
@@ -478,18 +559,6 @@ void ExecuteNavCommand() {
             void (*func)() = (void(*)())0x80000;
             func(); // Run raw machine code on CPU. //
         }
-    } else if (IsSubstringMatch(cmd, "jmp mcrs,row ")) {
-        int rowNum = 0, idx = 13;
-        while (cmd[idx] >= '0' && cmd[idx] <= '9') {
-            rowNum = rowNum * 10 + (cmd[idx++] - '0');
-        }
-        if (rowNum >= 1 && rowNum <= 16) LeftY = 6 + rowNum;
-    } else if (IsSubstringMatch(cmd, "jmp mcrs,col ")) {
-        int colNum = 0, idx = 13;
-        while (cmd[idx] >= '0' && cmd[idx] <= '9') {
-            colNum = colNum * 10 + (cmd[idx++] - '0');
-        }
-        if (colNum >= 1 && colNum <= 25) LeftX = 3 + colNum;
     }
 }
 //// EXECUTE RAW BINARY ON THE CPU. ... .OH YEAH, AND ALSO TRANSLATE IT INTO SOMETHING THE COMPUTER CAN ACTUALLY UNDERSTAND RATHER THAN BINARY. WAIT- I MEAN..., "RATHER THAN ASCII-LOOKIN' BINARY."...? MAYBE...? Hmmm... /// ^^^
@@ -499,11 +568,9 @@ void ExecuteNavCommand() {
 void TypeChar(char c, int *x, int *y, int minX, int maxX, int overtype) { /// _-_ //. Yes 'TypeCharacter' You count too. Welcome to the insultizide. .// (Spnotsorted by pestisized.) .// _-_ ///
     int index = (*y * 80 + *x) * 2;
     if (!overtype) {
-        int end_index = (*y * 80 + (maxX - 1)) * 2;
-        for (int i = end_index; i > index; i -= 2) {
-            VgaMemoryAddress[i] = VgaMemoryAddress[i - 2];
-        }
+        if (VgaMemoryAddress[index] != ' ') return; // Do not allow typing if it would push text!
     }
+    
     VgaMemoryAddress[index] = c;
     VgaMemoryAddress[index + 1] = 0x07;
     (*x)++;
@@ -557,55 +624,67 @@ void KeyboardDriver() {
                 int minX  = (ActiveBox == 0) ? 54 : 4;
                 int maxX  = (ActiveBox == 0) ? 79 : 49;
                 
-                if ((*curX + 8 - BitCount) >= maxX) {
-                    (*curY)++;
-                    if (curY == &LeftY) ScrollCed();
-                    
-                    for (int i = 0; i < BitCount; i++) {
-                        int src = ((*curY - 1) * 80 + *curX - BitCount + i) * 2;
-                        int dst = (*curY * 80 + minX + i) * 2;
-                        VgaMemoryAddress[dst] = VgaMemoryAddress[src];
-                        VgaMemoryAddress[src] = ' ';
-                    }
-                    *curX = minX + BitCount;
-                }
-                
+                int preX = *curX, preY = *curY;
                 TypeChar('1', curX, curY, minX, maxX, OvertypeMode);
-                BitCount++;
-                if (BitCount == 8) {
-                    TypeChar(' ', curX, curY, minX, maxX, OvertypeMode);
-                    BitCount = 0;
+                
+                if (*curX != preX || *curY != preY) {
+                    if ((*curX - minX) % 9 == 8) { // Skip over the visual chunk gaps unconditionally
+                        (*curX)++;
+                        if (*curX >= maxX) {
+                            *curX = minX;
+                            (*curY)++;
+                            if (curY == &LeftY && NothingToSeeHere == 1) ScrollCed();
+                        }
+                    }
                 }
             }
-        } else if (Scancode == 0x0B) { // .When you press 0. //
-            if (!InsertHeld && NothingToSeeHere == 1) {
+        } else if (Scancode == 0x0B && NothingToSeeHere == 1) { // .When you press 0. //
+            if (InsertHeld) { // INSERT+0: Move cursor back a space //
                 int *curX = (ActiveBox == 0) ? &RightX : &LeftX;
                 int *curY = (ActiveBox == 0) ? &RightY : &LeftY;
                 int minX  = (ActiveBox == 0) ? 54 : 4;
                 int maxX  = (ActiveBox == 0) ? 79 : 49;
                 
-                if ((*curX + 8 - BitCount) >= maxX) {
-                    (*curY)++;
-                    if (curY == &LeftY) ScrollCed();
-                    
-                    for (int i = 0; i < BitCount; i++) {
-                        int src = ((*curY - 1) * 80 + *curX - BitCount + i) * 2;
-                        int dst = (*curY * 80 + minX + i) * 2;
-                        VgaMemoryAddress[dst] = VgaMemoryAddress[src];
-                        VgaMemoryAddress[src] = ' ';
+                if (*curX > minX || *curY > 7) {
+                    (*curX)--;
+                    if (*curX < minX) { // Jump up to the next line if reaching the start of this line and the user tries to go back by one row. //
+                        (*curY)--;
+                        *curX = maxX - 1;
                     }
-                    *curX = minX + BitCount;
+                    
+                    int idx = (*curY * 80 + *curX) * 2;
+                    if (VgaMemoryAddress[idx] == ' ') { // Skip over the spaces. //
+                        (*curX)--;
+                        if (*curX < minX) {
+                            (*curY)--;
+                            *curX = maxX - 1;
+                        }
+                    }
+                    
+                    //// Resync the idiotic shit. ////
+                    BitCount = (*curX - minX) % 9; 
                 }
+            } else {
+                int *curX = (ActiveBox == 0) ? &RightX : &LeftX;
+                int *curY = (ActiveBox == 0) ? &RightY : &LeftY;
+                int minX  = (ActiveBox == 0) ? 54 : 4;
+                int maxX  = (ActiveBox == 0) ? 79 : 49;
                 
+                int preX = *curX, preY = *curY;
                 TypeChar('0', curX, curY, minX, maxX, OvertypeMode);
-                BitCount++;
-                if (BitCount == 8) {
-                    TypeChar(' ', curX, curY, minX, maxX, OvertypeMode);
-                    BitCount = 0;
+                
+                if (*curX != preX || *curY != preY) {
+                    if ((*curX - minX) % 9 == 8) { // Skip over the spaces. // #2 //
+                        (*curX)++;
+                        if (*curX >= maxX) {
+                            *curX = minX;
+                            (*curY)++;
+                            if (curY == &LeftY && NothingToSeeHere == 1) ScrollCed();
+                        }
+                    }
                 }
             }
-        }
-        
+        } 
         if (ActiveBox == 0 && NothingToSeeHere == 1) UnderscoreCursorGoesHereAt(RightX, RightY);
         else UnderscoreCursorGoesHereAt(LeftX, LeftY);
     }
