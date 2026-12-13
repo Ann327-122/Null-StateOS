@@ -21,7 +21,7 @@ Null-StateOS is so efficient, it practically gives you the complete power of the
 ---
 
 
-
+# Example script:
 ---
 Here is an example script that can be run using Null-StateOS!:
 
@@ -61,6 +61,18 @@ ret
 ---
 
 
+# Size:
 * Operating System kernel (compiled) : 7680 bytes
 * Bootloader (compiled) : 512 bytes
+
+
+# Target platforms:
+Real hardware,
+Virtual Box,
+Qemu,
+DOSBOX. 
+
+# Platform requirements:
+The platform you run it on must be of x86 architecture with a BIOS or EFI pre EFI 3,
+if running in DOSBOX drag and drop it onto the shortcut/exe, or ensure DOSBOX knows to BOOT it.
 * Operating System binary (Padded '.IMG') : 1.44 megabytes
