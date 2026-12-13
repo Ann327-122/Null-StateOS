@@ -22,7 +22,7 @@ Null-StateOS is so efficient, it practically gives you the complete power of the
 
 
 # Example script:
----
+
 Here is an example script that can be run using Null-StateOS!:
 
 ```assembly
