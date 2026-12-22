@@ -1,5 +1,5 @@
 # Null-StateOS
-The only OS that gives you full control over your hardware with minimal bloat, built for _most_ < EFI 3 x86 Devices, all built in ***only ~8kb!****
+The only OS that gives you full control over your hardware with minimal bloat, built for _most_ < EFI 3 x86 Devices, all built in ***only ~9.5kb!****
 
 ---
 
@@ -61,7 +61,7 @@ ret
 ---
 
 # Size:
-* Operating System kernel (compiled) : 7680 bytes
+* Operating System kernel (compiled) : 9728 bytes
 * Bootloader (compiled) : 512 bytes
 
 # Target platforms:
