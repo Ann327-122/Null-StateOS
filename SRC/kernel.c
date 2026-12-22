@@ -26,7 +26,8 @@ static int BitCount = 0;
 static int InsertHeld = 0;
 static int InsertTimer = 0;
 static int CedBaseLine = 1;
-static int NavCmdStartY = 7;
+static int NavBaseLine = 1;
+static int NavCmdStartLine = 0;
 static int NavCmdStartX = 54;
 int EnableTheAncientChaosGods = 0;
 /// GLOBAL INTEGERS /// <
@@ -47,11 +48,18 @@ unsigned char THEZERO[16] = {1, 1, 60, 102, 203, 203, 203, 211, 211, 211, 102, 6
 /// GLOBAL MISCINS (AND LISTS) /// <
 
 
-
+// _ I can do ANYTHING! ANYTHING! _ //
 // DEFINES (P.S: I hate these. Edit: NEVERMIND. I LOVE THESE NOW. YOU CAN DO ANYTHING! WITH A SINGLE LINE OF CODE!! (Well, sort-of.)) >
 #define VGA_BASE 0xB8000
 
 #define SCRATCH_PAD     ((uint8*)0x90000)
+
+#define CED_BUF_ADDR    ((volatile char*)0x400000)      // ~1MB region for CED scroll buffer.                          //
+#define NAV_BUF_ADDR    ((volatile char*)0x500000)     // ~1MB region for NAV scroll buffer.                          //
+#define CED_COLS        45                            // cols 4 to 48  (45 columns total).                           //
+#define NAV_COLS        25                           // cols 54 to 78 (25 columns total).                           //
+#define CED_MAX_LINES   10000                       // that number * 45 Cols * 2 Bytes Per Cell = 900,000 bytes    //
+#define NAV_MAX_LINES   10000                      // that number * 25 Cols * 2 Bytes Per Cell = 500,000 bytes    //
 
 #define MoreStuffGoesHereButIdoNotWantToUseAnEllipsisFockYouFish ... /// I like this define though. ///
 
@@ -351,6 +359,84 @@ void DrawLayoutBox(int StartX, int StartY, int BoxWidth, int BoxHeight) {
 
 
 /// Ilysm / 2 = /// vvv
+void ClearCedBuffer() {
+    for (int i = 0; i < CED_MAX_LINES * CED_COLS; i++) {
+        CED_BUF_ADDR[i * 2] = ' ';
+        CED_BUF_ADDR[i * 2 + 1] = 0x07;
+    }
+}
+
+void ClearNavBuffer() {
+    for (int i = 0; i < NAV_MAX_LINES * NAV_COLS; i++) {
+        NAV_BUF_ADDR[i * 2] = ' ';
+        NAV_BUF_ADDR[i * 2 + 1] = 0x07;
+    }
+}
+
+void RedrawCedLineNumbers() {
+    for (int i = 0; i < 16; i++) {
+        for (int c = 1; c <= 3; c++) {
+            int idx = ((7 + i) * 80 + c) * 2;
+            VgaMemoryAddress[idx] = ' ';
+            VgaMemoryAddress[idx + 1] = 0x07;
+        }
+        int num = CedBaseLine + i;
+        if (num >= 1000) num %= 1000;
+        SetCursorAndColor(1, 7 + i, 0x07);
+        kprint_int(num);
+    }
+}
+
+void RedrawNavLineNumbers() {
+    for (int i = 0; i < 16; i++) {
+        for (int c = 51; c <= 53; c++) {
+            int idx = ((7 + i) * 80 + c) * 2;
+            VgaMemoryAddress[idx] = ' ';
+            VgaMemoryAddress[idx + 1] = 0x07;
+        }
+        int num = NavBaseLine + i;
+        if (num >= 1000) num %= 1000;
+        SetCursorAndColor(51, 7 + i, 0x07);
+        kprint_int(num);
+    }
+}
+
+void RedrawCedFromBuffer() {
+    for (int r = 0; r < 16; r++) {
+        int line = (CedBaseLine - 1) + r;
+        for (int c = 0; c < CED_COLS; c++) {
+            int vgaIdx = ((7 + r) * 80 + (4 + c)) * 2;
+            if (line >= 0 && line < CED_MAX_LINES) {
+                int bufIdx = (line * CED_COLS + c) * 2;
+                VgaMemoryAddress[vgaIdx] = CED_BUF_ADDR[bufIdx];
+                VgaMemoryAddress[vgaIdx + 1] = CED_BUF_ADDR[bufIdx + 1];
+            } else {
+                VgaMemoryAddress[vgaIdx] = ' ';
+                VgaMemoryAddress[vgaIdx + 1] = 0x07;
+            }
+        }
+    }
+    RedrawCedLineNumbers();
+}
+
+void RedrawNavFromBuffer() {
+    for (int r = 0; r < 16; r++) {
+        int line = (NavBaseLine - 1) + r;
+        for (int c = 0; c < NAV_COLS; c++) {
+            int vgaIdx = ((7 + r) * 80 + (54 + c)) * 2;
+            if (line >= 0 && line < NAV_MAX_LINES) {
+                int bufIdx = (line * NAV_COLS + c) * 2;
+                VgaMemoryAddress[vgaIdx] = NAV_BUF_ADDR[bufIdx];
+                VgaMemoryAddress[vgaIdx + 1] = NAV_BUF_ADDR[bufIdx + 1];
+            } else {
+                VgaMemoryAddress[vgaIdx] = ' ';
+                VgaMemoryAddress[vgaIdx + 1] = 0x07;
+            }
+        }
+    }
+    RedrawNavLineNumbers();
+}
+
 void DrawLayout() {
     VgaBufferIndex = 0;
     for (int Index = 0; Index < 80 * 25; Index++) {
@@ -363,6 +449,9 @@ void DrawLayout() {
     DrawLayoutBox(0, 6, 50, 19); // .Navigation box. //
 
     DrawLayoutBox(50, 6, 30, 19); // .Code Box. //
+
+    ClearCedBuffer();
+    ClearNavBuffer();
 
     // Print line numbers (1 to 16) to avoid writing over bottom box labels
     for (int i = 0; i < 16; i++) {
@@ -414,51 +503,35 @@ void UnderscoreCursorGoesHereAt(int ColumnX, int RowY) {
 }
 /// This was uhh, Just for like, before I had all of the UI and stuff setup, it's kind-of useless now, but I cannot be bothered to remove Imbcfhwu / 2 = /// ^^^
 
-void RedrawCedLineNumbers() {
-    for (int i = 0; i < 16; i++) {
-        SetCursorPosition(1, 7 + i);
-        kprint_int(CedBaseLine + i);
-    }
-}
-
 void ScrollCed() {
     if (LeftY > 22) {
-        for (int r = 7; r < 22; r++) {
-            for (int c = 4; c <= 48; c++) {
-                int dst = (r * 80 + c) * 2;
-                int src = ((r + 1) * 80 + c) * 2;
-                VgaMemoryAddress[dst] = VgaMemoryAddress[src];
-                VgaMemoryAddress[dst + 1] = VgaMemoryAddress[src + 1];
-            }
+        if (CedBaseLine - 1 + 16 < CED_MAX_LINES) {
+            CedBaseLine++;
         }
-        for (int c = 4; c <= 48; c++) {
-            int idx = (22 * 80 + c) * 2;
-            VgaMemoryAddress[idx] = ' ';
-            VgaMemoryAddress[idx + 1] = 0x07;
-        }
-        CedBaseLine++;
-        RedrawCedLineNumbers();
         LeftY = 22;
+        RedrawCedFromBuffer();
+    } else if (LeftY < 7) {
+        if (CedBaseLine > 1) {
+            CedBaseLine--;
+        }
+        LeftY = 7;
+        RedrawCedFromBuffer();
     }
 }
 
 void ScrollNav() {
     if (RightY > 22) {
-        for (int r = 7; r < 22; r++) {
-            for (int c = 54; c <= 78; c++) {
-                int dst = (r * 80 + c) * 2;
-                int src = ((r + 1) * 80 + c) * 2;
-                VgaMemoryAddress[dst] = VgaMemoryAddress[src];
-                VgaMemoryAddress[dst + 1] = VgaMemoryAddress[src + 1];
-            }
-        }
-        for (int c = 54; c <= 78; c++) {
-            int idx = (22 * 80 + c) * 2;
-            VgaMemoryAddress[idx] = ' ';
-            VgaMemoryAddress[idx + 1] = 0x07;
+        if (NavBaseLine - 1 + 16 < NAV_MAX_LINES) {
+            NavBaseLine++;
         }
         RightY = 22;
-        if (NavCmdStartY > 7) NavCmdStartY--;
+        RedrawNavFromBuffer();
+    } else if (RightY < 7) {
+        if (NavBaseLine > 1) {
+            NavBaseLine--;
+        }
+        RightY = 7;
+        RedrawNavFromBuffer();
     }
 }
 
@@ -482,10 +555,17 @@ int IsValidCedPos(int tgtX, int tgtY) {
 
 void PrintNoInNav() {
     if (RightX + 1 <= 78) {
+        int line = (NavBaseLine - 1) + (RightY - 7);
+        int col = RightX - 54;
+        int bufIdx = (line * NAV_COLS + col) * 2;
         VgaMemoryAddress[(RightY * 80 + RightX) * 2] = 'N';
         VgaMemoryAddress[(RightY * 80 + RightX) * 2 + 1] = 0x0C; // Error Red
         VgaMemoryAddress[(RightY * 80 + RightX + 1) * 2] = 'O';
         VgaMemoryAddress[(RightY * 80 + RightX + 1) * 2 + 1] = 0x0C;
+        NAV_BUF_ADDR[bufIdx] = 'N';
+        NAV_BUF_ADDR[bufIdx + 1] = 0x0C;
+        NAV_BUF_ADDR[bufIdx + 2] = 'O';
+        NAV_BUF_ADDR[bufIdx + 3] = 0x0C;
         RightX += 2;
     }
 }
@@ -498,13 +578,14 @@ void PrintNoInNav() {
 void ExecuteNavCommand() {
     char cmd[128];
     int cmdLen = 0, currentByte = 0, bitIndex = 0;
+    int curNavLine = (NavBaseLine - 1) + (RightY - 7);
     
-    for (int r = NavCmdStartY; r <= RightY; r++) {
-        int startCol = (r == NavCmdStartY) ? NavCmdStartX : 54;
-        int endCol = (r == RightY) ? RightX : 79;
+    for (int line = NavCmdStartLine; line <= curNavLine; line++) {
+        int startCol = (line == NavCmdStartLine) ? (NavCmdStartX - 54) : 0;
+        int endCol = (line == curNavLine) ? (RightX - 54) : NAV_COLS;
         for (int col = startCol; col < endCol; col++) {
-            int vgaIdx = (r * 80 + col) * 2;
-            char ch = VgaMemoryAddress[vgaIdx];
+            int bufIdx = (line * NAV_COLS + col) * 2;
+            char ch = NAV_BUF_ADDR[bufIdx];
             if (ch == '0' || ch == '1') {
                 currentByte = (currentByte << 1) | (ch - '0');
                 bitIndex++;
@@ -519,37 +600,27 @@ void ExecuteNavCommand() {
     cmd[cmdLen] = '\0';
     
     if (IsSubstringMatch(cmd, "clear CED")) {
-        for (int r = 7; r <= 22; r++) {
-            for (int c = 4; c <= 48; c++) {
-                int idx = (r * 80 + c) * 2;
-                VgaMemoryAddress[idx] = ' ';
-                VgaMemoryAddress[idx + 1] = 0x07;
-            }
-        }
+        ClearCedBuffer();
         LeftX = 4; LeftY = 7; CedBaseLine = 1;
-        RedrawCedLineNumbers();
+        RedrawCedFromBuffer();
     } else if (IsSubstringMatch(cmd, "clear NAV")) {
-        for (int r = 7; r <= 22; r++) {
-            for (int c = 54; c <= 78; c++) {
-                int idx = (r * 80 + c) * 2;
-                VgaMemoryAddress[idx] = ' ';
-                VgaMemoryAddress[idx + 1] = 0x07;
-            }
-        }
-        RightX = 54; RightY = 7;
+        ClearNavBuffer();
+        RightX = 54; RightY = 7; NavBaseLine = 1;
+        NavCmdStartLine = 0; NavCmdStartX = 54;
+        RedrawNavFromBuffer();
     } else if (IsSubstringMatch(cmd, "run CED")) {
         unsigned char* codeBuf = (unsigned char*)0x80000;
         int codeIdx = 0;
-        for (int r = 7; r <= 22; r++) {
+        for (int line = 0; line < CED_MAX_LINES; line++) {
             int bVal = 0, bBits = 0;
-            for (int c = 4; c <= 48; c++) {
-                int idx = (r * 80 + c) * 2;
-                char ch = VgaMemoryAddress[idx];
+            for (int c = 0; c < CED_COLS; c++) {
+                int bufIdx = (line * CED_COLS + c) * 2;
+                char ch = CED_BUF_ADDR[bufIdx];
                 if (ch == '0' || ch == '1') {
                     bVal = (bVal << 1) | (ch - '0');
                     bBits++;
                     if (bBits == 8) {
-                        codeBuf[codeIdx++] = (unsigned char)bVal;
+                        if (codeIdx < 0x10000) codeBuf[codeIdx++] = (unsigned char)bVal;
                         bVal = 0; bBits = 0;
                     }
                 }
@@ -566,6 +637,12 @@ void ExecuteNavCommand() {
 
 /// Stinky, annoying, frustrating, idiotic, stupid (and funny, funnty, and cool, (and CoolBeanz ofc, ofc.)) fracking keyboard driver. /// vvv
 void TypeChar(char c, int *x, int *y, int minX, int maxX, int overtype) { /// _-_ //. Yes 'TypeCharacter' You count too. Welcome to the insultizide. .// (Spnotsorted by pestisized.) .// _-_ ///
+    int isCed = (y == &LeftY);
+    int line = (isCed ? (CedBaseLine - 1) : (NavBaseLine - 1)) + (*y - 7);
+    int col = *x - minX;
+    int cols = isCed ? CED_COLS : NAV_COLS;
+    volatile char *buf = isCed ? CED_BUF_ADDR : NAV_BUF_ADDR;
+    int maxLines = isCed ? CED_MAX_LINES : NAV_MAX_LINES;
     int index = (*y * 80 + *x) * 2;
     if (!overtype) {
         if (VgaMemoryAddress[index] != ' ') return; // Do not allow typing if it would push text!
@@ -573,11 +650,17 @@ void TypeChar(char c, int *x, int *y, int minX, int maxX, int overtype) { /// _-
     
     VgaMemoryAddress[index] = c;
     VgaMemoryAddress[index + 1] = 0x07;
+    if (line >= 0 && line < maxLines) {
+        int bufIdx = (line * cols + col) * 2;
+        buf[bufIdx] = c;
+        buf[bufIdx + 1] = 0x07;
+    }
     (*x)++;
     if (*x >= maxX) {
         *x = minX;
         (*y)++;
-        if (y == &LeftY && NothingToSeeHere == 1) ScrollCed();
+        if (isCed && NothingToSeeHere == 1) ScrollCed();
+        else if (!isCed && NothingToSeeHere == 1) ScrollNav();
     }
 }
 
@@ -608,10 +691,11 @@ void KeyboardDriver() {
             if (InsertHeld) { // INSERT+1 (ENTER) //
                 if (ActiveBox == 0) { // FOR THE DOOPING NAV BOXEZONE; YOUZ ZTINKIN DIDITOOT. //
                     ExecuteNavCommand();
-                    if (!(RightX == 54 && RightY == 7)) {
+                    if (!(RightX == 54 && RightY == 7 && NavBaseLine == 1)) {
                         RightY++; RightX = 54;
+                        ScrollNav();
                     }
-                    NavCmdStartY = RightY;
+                    NavCmdStartLine = (NavBaseLine - 1) + (RightY - 7);
                     NavCmdStartX = RightX;
                 } else { // FOR THE DOOPING NAV BOX YOU STINKIN DIDITOOT. //
                     LeftY++; LeftX = 4;
@@ -634,6 +718,7 @@ void KeyboardDriver() {
                             *curX = minX;
                             (*curY)++;
                             if (curY == &LeftY && NothingToSeeHere == 1) ScrollCed();
+                            else if (curY == &RightY && NothingToSeeHere == 1) ScrollNav();
                         }
                     }
                 }
@@ -642,22 +727,29 @@ void KeyboardDriver() {
             if (InsertHeld) { // INSERT+0: Move cursor back a space //
                 int *curX = (ActiveBox == 0) ? &RightX : &LeftX;
                 int *curY = (ActiveBox == 0) ? &RightY : &LeftY;
+                int *baseLine = (ActiveBox == 0) ? &NavBaseLine : &CedBaseLine;
                 int minX  = (ActiveBox == 0) ? 54 : 4;
                 int maxX  = (ActiveBox == 0) ? 79 : 49;
                 
-                if (*curX > minX || *curY > 7) {
+                if (*curX > minX || *curY > 7 || *baseLine > 1) {
                     (*curX)--;
                     if (*curX < minX) { // Jump up to the next line if reaching the start of this line and the user tries to go back by one row. //
                         (*curY)--;
                         *curX = maxX - 1;
+                        if (ActiveBox == 0) ScrollNav();
+                        else ScrollCed();
                     }
                     
                     int idx = (*curY * 80 + *curX) * 2;
                     if (VgaMemoryAddress[idx] == ' ') { // Skip over the spaces. //
-                        (*curX)--;
-                        if (*curX < minX) {
-                            (*curY)--;
-                            *curX = maxX - 1;
+                        if (*curX > minX || *curY > 7 || *baseLine > 1) {
+                            (*curX)--;
+                            if (*curX < minX) {
+                                (*curY)--;
+                                *curX = maxX - 1;
+                                if (ActiveBox == 0) ScrollNav();
+                                else ScrollCed();
+                            }
                         }
                     }
                     
@@ -680,6 +772,7 @@ void KeyboardDriver() {
                             *curX = minX;
                             (*curY)++;
                             if (curY == &LeftY && NothingToSeeHere == 1) ScrollCed();
+                            else if (curY == &RightY && NothingToSeeHere == 1) ScrollNav();
                         }
                     }
                 }
